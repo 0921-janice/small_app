@@ -7,33 +7,14 @@ from flask import Flask, jsonify, request, render_template_string
 from datetime import datetime
 import json
 import os
+from database import init_db, get_all_tasks, get_task_by_id, create_task, update_task, delete_task
 
 app = Flask(__name__)
 
-# In-memory storage (for demo purposes)
-tasks = [
-    {
-        "id": 1,
-        "title": "Implement user authentication",
-        "description": "Add login and signup functionality",
-        "status": "open",
-        "created_at": "2024-01-15T10:00:00"
-    },
-    {
-        "id": 2,
-        "title": "Add task filtering",
-        "description": "Allow users to filter tasks by status",
-        "status": "in_progress",
-        "created_at": "2024-01-16T14:30:00"
-    },
-    {
-        "id": 3,
-        "title": "Setup database",
-        "description": "Replace in-memory storage with PostgreSQL",
-        "status": "open",
-        "created_at": "2024-01-17T09:15:00"
-    }
-]
+# Initialize database on startup
+@app.before_first_request
+def setup():
+    init_db()
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -88,17 +69,19 @@ HTML_TEMPLATE = """
 @app.route('/')
 def index():
     """Render the main page with all tasks"""
+    tasks = get_all_tasks()
     return render_template_string(HTML_TEMPLATE, tasks=tasks)
 
 @app.route('/api/tasks', methods=['GET'])
 def get_tasks():
     """Get all tasks"""
+    tasks = get_all_tasks()
     return jsonify({"tasks": tasks})
 
 @app.route('/api/tasks/<int:task_id>', methods=['GET'])
 def get_task(task_id):
     """Get a specific task by ID"""
-    task = next((t for t in tasks if t["id"] == task_id), None)
+    task = get_task_by_id(task_id)
     if task:
         return jsonify(task)
     return jsonify({"error": "Task not found"}), 404
@@ -107,34 +90,35 @@ def get_task(task_id):
 def create_task():
     """Create a new task"""
     data = request.json
-    new_task = {
-        "id": max([t["id"] for t in tasks], default=0) + 1,
-        "title": data.get("title", ""),
-        "description": data.get("description", ""),
-        "status": data.get("status", "open"),
-        "created_at": datetime.now().isoformat()
-    }
-    tasks.append(new_task)
+    title = data.get("title", "")
+    description = data.get("description", "")
+    status = data.get("status", "open")
+    
+    new_task = create_task(title, description, status)
     return jsonify(new_task), 201
 
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
-def update_task(task_id):
+def update_task_route(task_id):
     """Update a task"""
-    task = next((t for t in tasks if t["id"] == task_id), None)
+    task = get_task_by_id(task_id)
     if not task:
         return jsonify({"error": "Task not found"}), 404
     
     data = request.json
-    task.update(data)
-    return jsonify(task)
+    updated_task = update_task(task_id, **data)
+    return jsonify(updated_task)
 
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
-def delete_task(task_id):
+def delete_task_route(task_id):
     """Delete a task"""
-    global tasks
-    tasks = [t for t in tasks if t["id"] != task_id]
+    task = get_task_by_id(task_id)
+    if not task:
+        return jsonify({"error": "Task not found"}), 404
+    
+    delete_task(task_id)
     return jsonify({"message": "Task deleted"}), 200
 
 if __name__ == '__main__':
+    init_db()
     app.run(debug=True, port=5000)
 
