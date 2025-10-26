@@ -107,11 +107,29 @@ def get_task(task_id):
 def create_task():
     """Create a new task"""
     data = request.json
+    
+    # Input validation
+    if not data:
+        return jsonify({"error": "Request body is required"}), 400
+    
+    title = data.get("title", "").strip()
+    if not title:
+        return jsonify({"error": "Title is required and cannot be empty"}), 400
+    
+    description = data.get("description", "").strip()
+    if description and not isinstance(description, str):
+        return jsonify({"error": "Description must be a string"}), 400
+    
+    status = data.get("status", "open")
+    valid_statuses = ["open", "in_progress", "completed"]
+    if status not in valid_statuses:
+        return jsonify({"error": f"Status must be one of: {', '.join(valid_statuses)}"}), 400
+    
     new_task = {
         "id": max([t["id"] for t in tasks], default=0) + 1,
-        "title": data.get("title", ""),
-        "description": data.get("description", ""),
-        "status": data.get("status", "open"),
+        "title": title,
+        "description": description,
+        "status": status,
         "created_at": datetime.now().isoformat()
     }
     tasks.append(new_task)
@@ -125,6 +143,22 @@ def update_task(task_id):
         return jsonify({"error": "Task not found"}), 404
     
     data = request.json
+    if not data:
+        return jsonify({"error": "Request body is required"}), 400
+    
+    # Validate status if provided
+    if "status" in data:
+        valid_statuses = ["open", "in_progress", "completed"]
+        if data["status"] not in valid_statuses:
+            return jsonify({"error": f"Status must be one of: {', '.join(valid_statuses)}"}), 400
+    
+    # Validate title if provided
+    if "title" in data:
+        title = data["title"].strip() if isinstance(data["title"], str) else str(data["title"]).strip()
+        if not title:
+            return jsonify({"error": "Title cannot be empty"}), 400
+        data["title"] = title
+    
     task.update(data)
     return jsonify(task)
 
