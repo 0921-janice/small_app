@@ -12,8 +12,7 @@ from database import init_db, get_all_tasks, get_task_by_id, create_task, update
 app = Flask(__name__)
 
 # Initialize database on startup
-@app.before_first_request
-def setup():
+with app.app_context():
     init_db()
 
 HTML_TEMPLATE = """
