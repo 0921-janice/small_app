@@ -7,8 +7,28 @@ from flask import Flask, jsonify, request, render_template_string
 from datetime import datetime
 import json
 import os
+import traceback
 
 app = Flask(__name__)
+
+# Error handlers
+@app.errorhandler(400)
+def bad_request(error):
+    return jsonify({"error": "Bad request", "message": str(error)}), 400
+
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify({"error": "Not found", "message": str(error)}), 404
+
+@app.errorhandler(500)
+def internal_error(error):
+    return jsonify({"error": "Internal server error", "message": "An unexpected error occurred"}), 500
+
+@app.errorhandler(Exception)
+def handle_exception(e):
+    """Handle all exceptions"""
+    app.logger.error(f"Unhandled exception: {str(e)}\n{traceback.format_exc()}")
+    return jsonify({"error": "Internal server error", "message": "An unexpected error occurred"}), 500
 
 # In-memory storage (for demo purposes)
 tasks = [
@@ -93,47 +113,83 @@ def index():
 @app.route('/api/tasks', methods=['GET'])
 def get_tasks():
     """Get all tasks"""
-    return jsonify({"tasks": tasks})
+    try:
+        return jsonify({"tasks": tasks})
+    except Exception as e:
+        app.logger.error(f"Error getting tasks: {str(e)}")
+        return jsonify({"error": "Failed to retrieve tasks"}), 500
 
 @app.route('/api/tasks/<int:task_id>', methods=['GET'])
 def get_task(task_id):
     """Get a specific task by ID"""
-    task = next((t for t in tasks if t["id"] == task_id), None)
-    if task:
-        return jsonify(task)
-    return jsonify({"error": "Task not found"}), 404
+    try:
+        task = next((t for t in tasks if t["id"] == task_id), None)
+        if task:
+            return jsonify(task)
+        return jsonify({"error": "Task not found"}), 404
+    except Exception as e:
+        app.logger.error(f"Error getting task {task_id}: {str(e)}")
+        return jsonify({"error": "Failed to retrieve task"}), 500
 
 @app.route('/api/tasks', methods=['POST'])
 def create_task():
     """Create a new task"""
-    data = request.json
-    new_task = {
-        "id": max([t["id"] for t in tasks], default=0) + 1,
-        "title": data.get("title", ""),
-        "description": data.get("description", ""),
-        "status": data.get("status", "open"),
-        "created_at": datetime.now().isoformat()
-    }
-    tasks.append(new_task)
-    return jsonify(new_task), 201
+    try:
+        if not request.is_json:
+            return jsonify({"error": "Content-Type must be application/json"}), 400
+        
+        data = request.json
+        if not data:
+            return jsonify({"error": "Request body is required"}), 400
+        
+        new_task = {
+            "id": max([t["id"] for t in tasks], default=0) + 1,
+            "title": data.get("title", ""),
+            "description": data.get("description", ""),
+            "status": data.get("status", "open"),
+            "created_at": datetime.now().isoformat()
+        }
+        tasks.append(new_task)
+        return jsonify(new_task), 201
+    except Exception as e:
+        app.logger.error(f"Error creating task: {str(e)}")
+        return jsonify({"error": "Failed to create task"}), 500
 
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
 def update_task(task_id):
     """Update a task"""
-    task = next((t for t in tasks if t["id"] == task_id), None)
-    if not task:
-        return jsonify({"error": "Task not found"}), 404
-    
-    data = request.json
-    task.update(data)
-    return jsonify(task)
+    try:
+        task = next((t for t in tasks if t["id"] == task_id), None)
+        if not task:
+            return jsonify({"error": "Task not found"}), 404
+        
+        if not request.is_json:
+            return jsonify({"error": "Content-Type must be application/json"}), 400
+        
+        data = request.json
+        if not data:
+            return jsonify({"error": "Request body is required"}), 400
+        
+        task.update(data)
+        return jsonify(task)
+    except Exception as e:
+        app.logger.error(f"Error updating task {task_id}: {str(e)}")
+        return jsonify({"error": "Failed to update task"}), 500
 
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
 def delete_task(task_id):
     """Delete a task"""
-    global tasks
-    tasks = [t for t in tasks if t["id"] != task_id]
-    return jsonify({"message": "Task deleted"}), 200
+    try:
+        global tasks
+        task_exists = any(t["id"] == task_id for t in tasks)
+        if not task_exists:
+            return jsonify({"error": "Task not found"}), 404
+        
+        tasks = [t for t in tasks if t["id"] != task_id]
+        return jsonify({"message": "Task deleted"}), 200
+    except Exception as e:
+        app.logger.error(f"Error deleting task {task_id}: {str(e)}")
+        return jsonify({"error": "Failed to delete task"}), 500
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
